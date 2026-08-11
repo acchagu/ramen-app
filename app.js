@@ -1,0 +1,472 @@
+const TYPES = ["醤油","味噌","塩","とんこつ","辛味噌","つけ麺","家系","その他"];
+let selectedType = "";
+let selectedStars = 0;
+let selectedRice = "なし";
+let selectedRiceCoupon = "なし";
+
+function setTodayAsDefault() {
+  const input = document.getElementById("eatenDate");
+  if (!input.value) {
+    const now = new Date();
+    const local = new Date(now.getTime() - now.getTimezoneOffset() * 60000);
+    input.value = local.toISOString().slice(0, 10);
+  }
+}
+
+const typeButtons = document.getElementById("typeButtons");
+const otherType = document.getElementById("otherType");
+const starPicker = document.getElementById("starPicker");
+const riceButtons = document.getElementById("riceButtons");
+const riceCouponButtons = document.getElementById("riceCouponButtons");
+const form = document.getElementById("ramenForm");
+
+function showScreen(id) {
+  document.querySelectorAll(".screen").forEach(s => s.classList.remove("active"));
+  document.getElementById(id).classList.add("active");
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+function buildChoiceButtons(container, choices, currentValue, onSelect) {
+  container.innerHTML = "";
+  choices.forEach(choice => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "choice-btn" + (choice === currentValue ? " selected" : "");
+    btn.textContent = choice;
+    btn.onclick = () => {
+      [...container.children].forEach(b => b.classList.remove("selected"));
+      btn.classList.add("selected");
+      onSelect(choice);
+    };
+    container.appendChild(btn);
+  });
+}
+
+function buildRiceButtons() {
+  buildChoiceButtons(riceButtons, ["大","中","小","なし"], selectedRice, value => {
+    selectedRice = value;
+    if (value === "なし") {
+      document.getElementById("ricePrice").value = 0;
+      selectedRiceCoupon = "なし";
+      buildRiceCouponButtons();
+    }
+    calculateTotal();
+  });
+}
+
+function buildRiceCouponButtons() {
+  buildChoiceButtons(riceCouponButtons, ["あり","なし"], selectedRiceCoupon, value => {
+    selectedRiceCoupon = value;
+  });
+}
+
+
+
+let sideMenuCounter = 0;
+
+function createSideMenuItem(data = {}) {
+  sideMenuCounter++;
+  const item = document.createElement("div");
+  item.className = "side-menu-item";
+  item.dataset.id = sideMenuCounter;
+
+  const couponValue = data.coupon || "なし";
+
+  item.innerHTML = `
+    <div class="topping-item-header">
+      <span class="side-menu-number">サイドメニュー ${document.querySelectorAll(".side-menu-item").length + 1}</span>
+      <button type="button" class="remove-topping-btn">削除</button>
+    </div>
+
+    <label>メニュー名
+      <input class="side-menu-name" type="text" placeholder="例：餃子、唐揚げ、チャーシュー丼" value="${escapeHtml(data.name || "")}" />
+    </label>
+
+    <label>値段
+      <div class="price-wrap">
+        <input class="side-menu-price" type="number" min="0" step="1" value="${Number(data.price || 0)}" placeholder="0" />
+        <span>円</span>
+      </div>
+    </label>
+
+    <div class="field">
+      <span class="field-title">クーポン</span>
+      <div class="choice-grid two side-menu-coupon-buttons">
+        <button type="button" class="choice-btn ${couponValue === "あり" ? "selected" : ""}" data-value="あり">あり</button>
+        <button type="button" class="choice-btn ${couponValue === "なし" ? "selected" : ""}" data-value="なし">なし</button>
+      </div>
+    </div>
+  `;
+
+  item.dataset.coupon = couponValue;
+
+  const couponButtons = item.querySelectorAll(".side-menu-coupon-buttons .choice-btn");
+  couponButtons.forEach(btn => {
+    btn.onclick = () => {
+      couponButtons.forEach(b => b.classList.remove("selected"));
+      btn.classList.add("selected");
+      item.dataset.coupon = btn.dataset.value;
+    };
+  });
+
+  item.querySelector(".side-menu-name").addEventListener("input", calculateTotal);
+  item.querySelector(".side-menu-price").addEventListener("input", calculateTotal);
+
+  item.querySelector(".remove-topping-btn").onclick = () => {
+    item.remove();
+    renumberSideMenus();
+    calculateTotal();
+  };
+
+  document.getElementById("sideMenuList").appendChild(item);
+  renumberSideMenus();
+  calculateTotal();
+}
+
+function renumberSideMenus() {
+  document.querySelectorAll(".side-menu-item").forEach((item, index) => {
+    item.querySelector(".side-menu-number").textContent = `サイドメニュー ${index + 1}`;
+  });
+}
+
+function getSideMenusFromForm() {
+  return [...document.querySelectorAll(".side-menu-item")]
+    .map(item => ({
+      name: item.querySelector(".side-menu-name").value.trim(),
+      price: Number(item.querySelector(".side-menu-price").value || 0),
+      coupon: item.dataset.coupon || "なし"
+    }))
+    .filter(s => s.name);
+}
+
+function resetSideMenus() {
+  document.getElementById("sideMenuList").innerHTML = "";
+  sideMenuCounter = 0;
+  createSideMenuItem();
+}
+
+let toppingCounter = 0;
+
+function createToppingItem(data = {}) {
+  toppingCounter++;
+  const item = document.createElement("div");
+  item.className = "topping-item";
+  item.dataset.id = toppingCounter;
+
+  const couponValue = data.coupon || "なし";
+
+  item.innerHTML = `
+    <div class="topping-item-header">
+      <span class="topping-number">トッピング ${document.querySelectorAll(".topping-item").length + 1}</span>
+      <button type="button" class="remove-topping-btn">削除</button>
+    </div>
+
+    <label>内容
+      <input class="topping-name" type="text" placeholder="例：味玉、チャーシュー、海苔" value="${escapeHtml(data.name || "")}" />
+    </label>
+
+    <label>値段
+      <div class="price-wrap">
+        <input class="topping-price" type="number" min="0" step="1" value="${Number(data.price || 0)}" placeholder="0" />
+        <span>円</span>
+      </div>
+    </label>
+
+    <div class="field">
+      <span class="field-title">クーポン</span>
+      <div class="choice-grid two topping-coupon-buttons">
+        <button type="button" class="choice-btn ${couponValue === "あり" ? "selected" : ""}" data-value="あり">あり</button>
+        <button type="button" class="choice-btn ${couponValue === "なし" ? "selected" : ""}" data-value="なし">なし</button>
+      </div>
+    </div>
+  `;
+
+  item.dataset.coupon = couponValue;
+
+  const couponButtons = item.querySelectorAll(".topping-coupon-buttons .choice-btn");
+  couponButtons.forEach(btn => {
+    btn.onclick = () => {
+      couponButtons.forEach(b => b.classList.remove("selected"));
+      btn.classList.add("selected");
+      item.dataset.coupon = btn.dataset.value;
+    };
+  });
+
+  item.querySelector(".remove-topping-btn").onclick = () => {
+    item.remove();
+    renumberToppings();
+    calculateTotal();
+  };
+
+  document.getElementById("toppingList").appendChild(item);
+
+  item.querySelector(".topping-name").addEventListener("input", calculateTotal);
+  item.querySelector(".topping-price").addEventListener("input", calculateTotal);
+
+  renumberToppings();
+  calculateTotal();
+}
+
+function renumberToppings() {
+  document.querySelectorAll(".topping-item").forEach((item, index) => {
+    item.querySelector(".topping-number").textContent = `トッピング ${index + 1}`;
+  });
+}
+
+function getToppingsFromForm() {
+  return [...document.querySelectorAll(".topping-item")]
+    .map(item => ({
+      name: item.querySelector(".topping-name").value.trim(),
+      price: Number(item.querySelector(".topping-price").value || 0),
+      coupon: item.dataset.coupon || "なし"
+    }))
+    .filter(t => t.name);
+}
+
+function resetToppings() {
+  document.getElementById("toppingList").innerHTML = "";
+  toppingCounter = 0;
+  createToppingItem();
+}
+
+function buildTypeButtons() {
+  typeButtons.innerHTML = "";
+  TYPES.forEach(type => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "type-btn";
+    btn.textContent = type;
+    btn.onclick = () => {
+      selectedType = type;
+      document.querySelectorAll(".type-btn").forEach(b => b.classList.remove("selected"));
+      btn.classList.add("selected");
+      if (type === "その他") {
+        otherType.classList.remove("hidden");
+        otherType.focus();
+      } else {
+        otherType.classList.add("hidden");
+        otherType.value = "";
+      }
+    };
+    typeButtons.appendChild(btn);
+  });
+}
+
+function buildStars() {
+  starPicker.innerHTML = "";
+  for (let i = 1; i <= 5; i++) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "star";
+    btn.textContent = "★";
+    btn.setAttribute("aria-label", `${i}つ星`);
+    btn.onclick = () => {
+      selectedStars = i;
+      updateStars();
+    };
+    starPicker.appendChild(btn);
+  }
+}
+
+function updateStars() {
+  [...starPicker.children].forEach((star, index) => {
+    star.classList.toggle("on", index < selectedStars);
+  });
+}
+
+function getRecords() {
+  return JSON.parse(localStorage.getItem("ramenRecords") || "[]");
+}
+
+function saveRecords(records) {
+  localStorage.setItem("ramenRecords", JSON.stringify(records));
+}
+
+
+function calculateTotal() {
+  const ramenPrice = Number(document.getElementById("ramenPrice").value || 0);
+  const ricePrice = selectedRice === "なし"
+    ? 0
+    : Number(document.getElementById("ricePrice").value || 0);
+
+  const sideMenuTotal = [...document.querySelectorAll(".side-menu-item")]
+    .reduce((sum, item) => {
+      const name = item.querySelector(".side-menu-name").value.trim();
+      const price = Number(item.querySelector(".side-menu-price").value || 0);
+      return sum + (name ? price : 0);
+    }, 0);
+
+  const toppingTotal = [...document.querySelectorAll(".topping-item")]
+    .reduce((sum, item) => {
+      const name = item.querySelector(".topping-name").value.trim();
+      const price = Number(item.querySelector(".topping-price").value || 0);
+      return sum + (name ? price : 0);
+    }, 0);
+
+  const total = ramenPrice + ricePrice + sideMenuTotal + toppingTotal;
+  document.getElementById("totalPrice").value = total;
+  return total;
+}
+
+function attachPriceListeners() {
+  const ramenPrice = document.getElementById("ramenPrice");
+  const ricePrice = document.getElementById("ricePrice");
+
+  ramenPrice.oninput = calculateTotal;
+  ricePrice.oninput = calculateTotal;
+}
+
+form.addEventListener("submit", (e) => {
+  e.preventDefault();
+
+  if (!selectedType) {
+    alert("ラーメンの種類を選んでください");
+    return;
+  }
+  if (selectedStars === 0) {
+    alert("星を1〜5で選んでください");
+    return;
+  }
+
+  let finalType = selectedType;
+  if (selectedType === "その他") {
+    const custom = otherType.value.trim();
+    finalType = custom ? `その他：${custom}` : "その他";
+  }
+
+  const record = {
+    id: Date.now(),
+    shopName: document.getElementById("shopName").value.trim(),
+    ramenName: document.getElementById("ramenName").value.trim(),
+    rice: selectedRice,
+    ricePrice: Number(document.getElementById("ricePrice").value || 0),
+    riceCoupon: selectedRiceCoupon,
+    sideMenus: getSideMenusFromForm(),
+    toppings: getToppingsFromForm(),
+    type: finalType,
+    ramenPrice: Number(document.getElementById("ramenPrice").value || 0),
+    totalPrice: calculateTotal(),
+    stars: selectedStars,
+    eatenDate: document.getElementById("eatenDate").value,
+    comment: document.getElementById("comment").value.trim(),
+    createdAt: new Date().toISOString()
+  };
+
+  const records = getRecords();
+  records.unshift(record);
+  saveRecords(records);
+
+  form.reset();
+  document.getElementById("ramenPrice").value = 0;
+  document.getElementById("ricePrice").value = 0;
+  document.getElementById("totalPrice").value = 0;
+  setTodayAsDefault();
+  selectedType = "";
+  selectedStars = 0;
+  selectedRice = "なし";
+  selectedRiceCoupon = "なし";
+  otherType.classList.add("hidden");
+  buildTypeButtons();
+  buildRiceButtons();
+  buildRiceCouponButtons();
+  resetSideMenus();
+  resetToppings();
+  updateStars();
+
+  alert("保存しました");
+  showScreen("listScreen");
+  renderList();
+});
+
+function starsText(n) {
+  return "★".repeat(n) + "☆".repeat(5 - n);
+}
+
+function formatPrice(n) {
+  return Number(n).toLocaleString("ja-JP") + "円";
+}
+
+function escapeHtml(text = "") {
+  const div = document.createElement("div");
+  div.textContent = text;
+  return div.innerHTML;
+}
+
+function formatDate(dateStr) {
+  if (!dateStr) return "";
+  const [y, m, d] = dateStr.split("-");
+  return `${y}/${Number(m)}/${Number(d)}`;
+}
+
+function cardHtml(r, showRank = false, rank = 0) {
+  return `
+    <article class="card">
+      <div class="card-top">
+        ${showRank ? `<div class="rank-number">${rank}位</div>` : ""}
+        <div style="flex:1">
+          <div class="shop">${escapeHtml(r.shopName)}</div>
+          <div class="ramen">${escapeHtml(r.ramenName)}</div>
+        </div>
+        <div class="rating">${starsText(r.stars)}</div>
+      </div>
+      <div class="meta">
+        <span class="badge">${escapeHtml(r.type)}</span>
+        <span class="badge">ラーメン：${formatPrice(r.ramenPrice ?? r.price ?? 0)}</span>
+        <span class="badge">総額：${formatPrice(r.totalPrice ?? r.price ?? 0)}</span>
+        ${r.eatenDate ? `<span class="badge">食べた日：${formatDate(r.eatenDate)}</span>` : ""}
+      </div>
+      <div class="extras">
+        ${(r.rice && r.rice !== "なし")
+          ? `<div class="extra-line">🍚 ライス：${escapeHtml(r.rice)}　${formatPrice(r.ricePrice || 0)}${r.riceCoupon === "あり" ? "　クーポンあり" : ""}</div>`
+          : `<div class="extra-line">🍚 ライス：なし</div>`}
+        ${Array.isArray(r.sideMenus)
+          ? r.sideMenus.map(s => `<div class="extra-line">＋ サイド：${escapeHtml(s.name)}　${formatPrice(s.price || 0)}${s.coupon === "あり" ? "　クーポンあり" : ""}</div>`).join("")
+          : ""}
+        ${Array.isArray(r.toppings)
+          ? r.toppings.map(t => `<div class="extra-line">＋ トッピング：${escapeHtml(t.name)}　${formatPrice(t.price || 0)}${t.coupon === "あり" ? "　クーポンあり" : ""}</div>`).join("")
+          : (r.toppingName
+              ? `<div class="extra-line">＋ トッピング：${escapeHtml(r.toppingName)}　${formatPrice(r.toppingPrice || 0)}${r.toppingCoupon === "あり" ? "　クーポンあり" : ""}</div>`
+              : "")}
+      </div>
+      ${r.comment ? `<p class="comment">${escapeHtml(r.comment)}</p>` : ""}
+      ${!showRank ? `<div class="card-actions"><button class="delete" onclick="deleteRecord(${r.id})">削除</button></div>` : ""}
+    </article>
+  `;
+}
+
+function renderList() {
+  const records = getRecords();
+  document.getElementById("recordCount").textContent = `${records.length}杯 記録中`;
+  document.getElementById("records").innerHTML = records.length
+    ? records.map(r => cardHtml(r)).join("")
+    : `<div class="empty">まだ記録がありません。<br>最初の一杯を登録してください。</div>`;
+}
+
+function renderRanking() {
+  const records = [...getRecords()].sort((a, b) => {
+    if (b.stars !== a.stars) return b.stars - a.stars;
+    return new Date(b.createdAt) - new Date(a.createdAt);
+  });
+  document.getElementById("ranking").innerHTML = records.length
+    ? records.map((r, i) => cardHtml(r, true, i + 1)).join("")
+    : `<div class="empty">ランキングに表示する記録がありません。</div>`;
+}
+
+function deleteRecord(id) {
+  if (!confirm("この記録を削除しますか？")) return;
+  const records = getRecords().filter(r => r.id !== id);
+  saveRecords(records);
+  renderList();
+}
+
+buildTypeButtons();
+buildStars();
+buildRiceButtons();
+buildRiceCouponButtons();
+resetSideMenus();
+resetToppings();
+document.getElementById("addSideMenuBtn").onclick = () => createSideMenuItem();
+document.getElementById("addToppingBtn").onclick = () => createToppingItem();
+attachPriceListeners();
+setTodayAsDefault();
+calculateTotal();

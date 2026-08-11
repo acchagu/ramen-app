@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>俺のラーメン帳</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <main class="app">
+    <section id="homeScreen" class="screen active">
+      <div class="hero">
+        <div class="hero-image-wrap">
+          <img id="heroImage" src="ol-ramen.png" alt="ラーメンを食べるOL" onerror="this.style.display='none';document.getElementById('placeholder').style.display='flex';" />
+          <div id="placeholder" class="placeholder">
+            <div class="bowl">🍜</div>
+            <div>ここに「いつものOL」の画像を入れる</div>
+            <small>ファイル名：ol-ramen.png</small>
+          </div>
+        </div>
+        <h1>俺のラーメン帳</h1>
+        <p class="subtitle">食べた一杯を、自分の記録に。</p>
+      </div>
+
+      <div class="home-buttons">
+        <button class="primary big" onclick="showScreen('formScreen')">ラーメンを記録する</button>
+        <button class="secondary big" onclick="showScreen('listScreen'); renderList();">記録を見る</button>
+        <button class="secondary big" onclick="showScreen('rankingScreen'); renderRanking();">ランキング</button>
+      </div>
+    </section>
+
+    <section id="formScreen" class="screen">
+      <header class="screen-header">
+        <button class="back" onclick="showScreen('homeScreen')">←</button>
+        <h2>ラーメンを記録</h2>
+      </header>
+
+      <form id="ramenForm">
+        <label>店名
+          <input id="shopName" type="text" required placeholder="例：山岡家 平塚店" />
+        </label>
+
+        <label>ラーメン名
+          <input id="ramenName" type="text" required placeholder="例：特製味噌ラーメン" />
+        </label>
+
+        <label>ラーメンの値段
+          <div class="price-wrap">
+            <input id="ramenPrice" type="number" min="0" step="1" required value="0" placeholder="1000" />
+            <span>円</span>
+          </div>
+        </label>
+
+        <div class="option-box">
+          <div class="field">
+            <span class="field-title">ライス</span>
+            <div id="riceButtons" class="choice-grid four"></div>
+          </div>
+
+          <label>ライスの値段
+            <div class="price-wrap">
+              <input id="ricePrice" type="number" min="0" step="1" value="0" placeholder="0" />
+              <span>円</span>
+            </div>
+          </label>
+
+          <div class="field">
+            <span class="field-title">ライスクーポン</span>
+            <div id="riceCouponButtons" class="choice-grid two"></div>
+          </div>
+        </div>
+
+        <div class="option-box">
+          <div class="topping-header">
+            <span class="field-title">サイドメニュー</span>
+            <button id="addSideMenuBtn" type="button" class="add-topping-btn">＋ サイドメニューを追加</button>
+          </div>
+          <div id="sideMenuList"></div>
+        </div>
+
+        <div class="option-box">
+          <div class="topping-header">
+            <span class="field-title">トッピング</span>
+            <button id="addToppingBtn" type="button" class="add-topping-btn">＋ トッピングを追加</button>
+          </div>
+          <div id="toppingList"></div>
+        </div>
+
+        <div class="field">
+          <span class="field-title">種類</span>
+          <div id="typeButtons" class="type-grid"></div>
+          <input id="otherType" class="hidden" type="text" placeholder="その他の種類を入力" />
+        </div>
+
+        <label>総額
+          <div class="price-wrap total-price-wrap">
+            <input id="totalPrice" type="number" min="0" step="1" value="0" readonly />
+            <span>円</span>
+          </div>
+          <small class="total-help">ラーメン＋ライス＋トッピングを自動計算</small>
+        </label>
+
+        <div class="field">
+          <span class="field-title">星いくつ？</span>
+          <div id="starPicker" class="stars" aria-label="評価"></div>
+        </div>
+
+        <label>食べた日
+          <input id="eatenDate" type="date" required />
+        </label>
+
+        <label>感想
+          <textarea id="comment" rows="5" placeholder="味、麺、チャーシュー、また食べたいかなど"></textarea>
+        </label>
+
+        <button class="primary save" type="submit">保存する</button>
+      </form>
+    </section>
+
+    <section id="listScreen" class="screen">
+      <header class="screen-header">
+        <button class="back" onclick="showScreen('homeScreen')">←</button>
+        <h2>記録</h2>
+      </header>
+      <div id="recordCount" class="summary"></div>
+      <div id="records" class="cards"></div>
+    </section>
+
+    <section id="rankingScreen" class="screen">
+      <header class="screen-header">
+        <button class="back" onclick="showScreen('homeScreen')">←</button>
+        <h2>ランキング</h2>
+      </header>
+      <div class="ranking-note">星の多い順。同点なら新しい記録を上に表示。</div>
+      <div id="ranking" class="cards"></div>
+    </section>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>
