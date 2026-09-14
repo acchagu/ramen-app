@@ -3,6 +3,7 @@ let selectedType = "";
 let selectedStars = 0;
 let selectedRice = "なし";
 let selectedRiceCoupon = "なし";
+let editingRecordId = null;
 
 function setTodayAsDefault() {
   const input = document.getElementById("eatenDate");
@@ -334,8 +335,12 @@ form.addEventListener("submit", (e) => {
     finalType = custom ? `その他：${custom}` : "その他";
   }
 
+  const existingRecord = editingRecordId !== null
+    ? getRecords().find(r => r.id === editingRecordId)
+    : null;
+
   const record = {
-    id: Date.now(),
+    id: editingRecordId !== null ? editingRecordId : Date.now(),
     shopName: document.getElementById("shopName").value.trim(),
     ramenName: document.getElementById("ramenName").value.trim(),
     rice: selectedRice,
@@ -349,12 +354,19 @@ form.addEventListener("submit", (e) => {
     stars: selectedStars,
     eatenDate: document.getElementById("eatenDate").value,
     comment: document.getElementById("comment").value.trim(),
-    createdAt: new Date().toISOString()
+    createdAt: existingRecord?.createdAt || new Date().toISOString()
   };
 
   const records = getRecords();
-  records.unshift(record);
+  if (editingRecordId !== null) {
+    const index = records.findIndex(r => r.id === editingRecordId);
+    if (index !== -1) records[index] = record;
+  } else {
+    records.unshift(record);
+  }
   saveRecords(records);
+  const wasEditing = editingRecordId !== null;
+  editingRecordId = null;
 
   form.reset();
   document.getElementById("ramenPrice").value = 0;
@@ -373,7 +385,8 @@ form.addEventListener("submit", (e) => {
   resetToppings();
   updateStars();
 
-  alert("保存しました");
+  updateFormMode();
+  alert(wasEditing ? "更新しました" : "保存しました");
   showScreen("listScreen");
   renderList();
 });
@@ -429,7 +442,7 @@ function cardHtml(r, showRank = false, rank = 0) {
               : "")}
       </div>
       ${r.comment ? `<p class="comment">${escapeHtml(r.comment)}</p>` : ""}
-      ${!showRank ? `<div class="card-actions"><button class="delete" onclick="deleteRecord(${r.id})">削除</button></div>` : ""}
+      ${!showRank ? `<div class="card-actions"><button class="edit" onclick="editRecord(${r.id})">編集</button><button class="delete" onclick="deleteRecord(${r.id})">削除</button></div>` : ""}
     </article>
   `;
 }
@@ -450,6 +463,75 @@ function renderRanking() {
   document.getElementById("ranking").innerHTML = records.length
     ? records.map((r, i) => cardHtml(r, true, i + 1)).join("")
     : `<div class="empty">ランキングに表示する記録がありません。</div>`;
+}
+
+function updateFormMode() {
+  const title = document.querySelector("#formScreen .screen-header h2");
+  const saveButton = document.querySelector("#ramenForm .save");
+  if (editingRecordId !== null) {
+    title.textContent = "記録を編集";
+    saveButton.textContent = "更新する";
+  } else {
+    title.textContent = "ラーメンを記録";
+    saveButton.textContent = "保存する";
+  }
+}
+
+function editRecord(id) {
+  const record = getRecords().find(r => r.id === id);
+  if (!record) {
+    alert("記録が見つかりません");
+    return;
+  }
+
+  editingRecordId = id;
+  document.getElementById("shopName").value = record.shopName || "";
+  document.getElementById("ramenName").value = record.ramenName || "";
+  document.getElementById("ramenPrice").value = Number(record.ramenPrice ?? record.price ?? 0);
+  document.getElementById("ricePrice").value = Number(record.ricePrice || 0);
+  document.getElementById("eatenDate").value = record.eatenDate || "";
+  document.getElementById("comment").value = record.comment || "";
+
+  selectedRice = record.rice || "なし";
+  selectedRiceCoupon = record.riceCoupon || "なし";
+  buildRiceButtons();
+  buildRiceCouponButtons();
+
+  document.getElementById("sideMenuList").innerHTML = "";
+  sideMenuCounter = 0;
+  const sideMenus = Array.isArray(record.sideMenus) ? record.sideMenus : [];
+  if (sideMenus.length) sideMenus.forEach(s => createSideMenuItem(s));
+  else createSideMenuItem();
+
+  document.getElementById("toppingList").innerHTML = "";
+  toppingCounter = 0;
+  let toppings = Array.isArray(record.toppings) ? record.toppings : [];
+  if (!toppings.length && record.toppingName) {
+    toppings = [{ name: record.toppingName, price: record.toppingPrice || 0, coupon: record.toppingCoupon || "なし" }];
+  }
+  if (toppings.length) toppings.forEach(t => createToppingItem(t));
+  else createToppingItem();
+
+  const savedType = record.type || "";
+  const standardType = TYPES.find(t => t !== "その他" && t === savedType);
+  selectedType = standardType || "その他";
+  buildTypeButtons();
+  document.querySelectorAll(".type-btn").forEach(btn => {
+    btn.classList.toggle("selected", btn.textContent === selectedType);
+  });
+  if (selectedType === "その他") {
+    otherType.classList.remove("hidden");
+    otherType.value = savedType.startsWith("その他：") ? savedType.slice(4) : (savedType === "その他" ? "" : savedType);
+  } else {
+    otherType.classList.add("hidden");
+    otherType.value = "";
+  }
+
+  selectedStars = Number(record.stars || 0);
+  updateStars();
+  calculateTotal();
+  updateFormMode();
+  showScreen("formScreen");
 }
 
 function deleteRecord(id) {
