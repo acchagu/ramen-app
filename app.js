@@ -552,3 +552,98 @@ document.getElementById("addToppingBtn").onclick = () => createToppingItem();
 attachPriceListeners();
 setTodayAsDefault();
 calculateTotal();
+
+// バックアップと復元（ramenRecords をそのまま保存）
+(function installRamenBackup() {
+  const home = document.getElementById("homeScreen");
+  if (!home || document.getElementById("ramenBackupArea")) return;
+
+  const area = document.createElement("div");
+  area.id = "ramenBackupArea";
+  area.className = "home-buttons";
+  area.style.marginTop = "20px";
+
+  const exportBtn = document.createElement("button");
+  exportBtn.type = "button";
+  exportBtn.className = "secondary big";
+  exportBtn.textContent = "データをバックアップ";
+
+  const importBtn = document.createElement("button");
+  importBtn.type = "button";
+  importBtn.className = "secondary big";
+  importBtn.textContent = "データを復元";
+
+  const fileInput = document.createElement("input");
+  fileInput.type = "file";
+  fileInput.accept = ".json,application/json";
+  fileInput.style.display = "none";
+
+  function checkDate(value) {
+    return value == null || value === "" ||
+      (typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value));
+  }
+
+  function checkExtras(value) {
+    return value == null || (Array.isArray(value) && value.every(
+      x => x && typeof x === "object" && typeof x.name === "string"
+    ));
+  }
+
+  function validRecords(records) {
+    return Array.isArray(records) && records.every(r =>
+      r && typeof r === "object" &&
+      Number.isSafeInteger(r.id) &&
+      typeof r.shopName === "string" &&
+      typeof r.ramenName === "string" &&
+      (r.type == null || typeof r.type === "string") &&
+      Number.isInteger(Number(r.stars)) && Number(r.stars) >= 0 && Number(r.stars) <= 5 &&
+      checkDate(r.eatenDate) && checkExtras(r.sideMenus) && checkExtras(r.toppings)
+    ) && new Set(records.map(r => r.id)).size === records.length;
+  }
+
+  exportBtn.addEventListener("click", () => {
+    try {
+      const records = getRecords();
+      if (!Array.isArray(records)) throw new Error("Invalid records");
+      if (!records.length && !confirm("記録が0杯です。空のバックアップを保存しますか？")) return;
+      const data = { format: "ramen-app-backup", version: 1, records };
+      const blob = new Blob([JSON.stringify(data, null, 2)], {type: "application/json"});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "ramen-backup.json";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+    } catch (error) {
+      alert("バックアップに失敗しました。記録は変更していません。");
+    }
+  });
+
+  importBtn.addEventListener("click", () => fileInput.click());
+
+  fileInput.addEventListener("change", async () => {
+    const file = fileInput.files && fileInput.files[0];
+    if (!file) return;
+    try {
+      const data = JSON.parse(await file.text());
+      if (!data || data.format !== "ramen-app-backup" ||
+          data.version !== 1 || !validRecords(data.records)) {
+        alert("ラーメン帳のバックアップファイルではありません。現在の記録は変更していません。");
+        return;
+      }
+      const before = getRecords().length;
+      if (!confirm("ラーメンの記録 " + data.records.length + "杯を復元しますか？\n現在の " + before + "杯は上書きされます。")) return;
+      saveRecords(data.records);
+      alert("復元が完了しました（" + data.records.length + "杯）");
+    } catch (error) {
+      alert("復元に失敗しました。バックアップファイルを確認してください。");
+    } finally {
+      fileInput.value = "";
+    }
+  });
+
+  area.append(exportBtn, importBtn, fileInput);
+  home.appendChild(area);
+})();
